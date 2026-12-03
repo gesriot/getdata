@@ -19,6 +19,7 @@ pub struct Settings {
     pub line_id_method: i32,
     pub trace_distance: i32,
     pub smooth_lines: bool,
+    pub right_angles: bool,
     pub at_boundary: bool,
     pub eraser_size: f32,
     pub reorder_size: f32,
@@ -45,6 +46,7 @@ impl Default for Settings {
             line_id_method: LineIdMethod::Combined as i32,
             trace_distance: 15,
             smooth_lines: true,
+            right_angles: false,
             at_boundary: false,
             eraser_size: 15.0,
             reorder_size: 15.0,
@@ -68,7 +70,7 @@ impl Settings {
     }
 
     pub fn auto_trace(&self) -> AutoTraceSettings {
-        AutoTraceSettings { trace_distance: self.trace_distance, smooth_lines: self.smooth_lines }
+        AutoTraceSettings { trace_distance: self.trace_distance, smooth_lines: self.smooth_lines, right_angles: self.right_angles }
     }
 
     pub fn digitize_area(&self) -> DigitizeAreaSettings {

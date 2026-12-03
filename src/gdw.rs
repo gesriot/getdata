@@ -134,6 +134,9 @@ pub fn parse(xml: &str) -> Result<Workspace, GdwError> {
         if let Some(v) = flag(a, "SmoothLines") {
             ws.auto_trace.smooth_lines = v;
         }
+        if let Some(v) = flag(a, "RightAngles") {
+            ws.auto_trace.right_angles = v;
+        }
     }
     if let Some(a) = child(root, "DigitizeArea") {
         let s = &mut ws.digitize_area;
@@ -251,10 +254,15 @@ pub fn to_xml(ws: &Workspace) -> String {
     let a = &ws.auto_trace;
     let _ = write!(
         o,
-        "  <AutoTrace>{nl}    <TraceDistance>{}</TraceDistance>{nl}    <SmoothLines>{}</SmoothLines>{nl}  </AutoTrace>{nl}",
+        "  <AutoTrace>{nl}    <TraceDistance>{}</TraceDistance>{nl}    <SmoothLines>{}</SmoothLines>{nl}",
         a.trace_distance,
         b(a.smooth_lines)
     );
+    // Not a GetData setting: written only when on, so other workspaces stay as GetData writes them.
+    if a.right_angles {
+        let _ = write!(o, "    <RightAngles>1</RightAngles>{nl}");
+    }
+    let _ = write!(o, "  </AutoTrace>{nl}");
     let s = &ws.digitize_area;
     let _ = write!(o, "  <DigitizeArea>{nl}");
     let _ = write!(o, "    <LineOrArea>{}</LineOrArea>{nl}", b(s.at_boundary));
@@ -338,6 +346,16 @@ mod tests {
         assert_eq!(fmt_e(0.0, 6), "0.000000e+000");
         assert_eq!(fmt_e(1e10, 6), "1.000000e+010");
         assert_eq!(fmt_e(-0.5, 14), "-5.00000000000000e-001");
+    }
+
+    #[test]
+    fn right_angles_roundtrip() {
+        let mut ws = Workspace::default();
+        assert!(!to_xml(&ws).contains("RightAngles"), "absent unless on");
+        ws.auto_trace.right_angles = true;
+        let back = parse(&to_xml(&ws)).unwrap();
+        assert!(back.auto_trace.right_angles);
+        assert_eq!(back.auto_trace.trace_distance, ws.auto_trace.trace_distance);
     }
 
     #[test]

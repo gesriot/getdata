@@ -450,6 +450,7 @@ impl App {
                             ui.label(tr("Distance between data points:"));
                             ui.add(egui::Slider::new(&mut d.auto_trace.trace_distance, 3..=50));
                             ui.checkbox(&mut d.auto_trace.smooth_lines, tr("Smooth lines"));
+                            ui.checkbox(&mut d.auto_trace.right_angles, tr("Follow right-angle turns (step graphs)"));
                         }
                         OptionsPage::DigitizeArea => {
                             ui.label(RichText::new(tr("Digitize area")).strong());
@@ -484,6 +485,7 @@ impl App {
                 self.settings.line_id_method = self.ws.digitize.line_id_method as i32;
                 self.settings.trace_distance = self.ws.auto_trace.trace_distance;
                 self.settings.smooth_lines = self.ws.auto_trace.smooth_lines;
+                self.settings.right_angles = self.ws.auto_trace.right_angles;
                 self.settings.at_boundary = d.at_boundary;
                 self.settings.export_file = d.file;
                 self.settings.export_clipboard = d.clip;

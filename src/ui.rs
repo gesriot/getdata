@@ -477,15 +477,27 @@ const HELP_EN: &str = "Quick start\n\n\
 Axes need not be orthogonal. Log scales are set in Operations => Adjust the scale. \
 Operations => Set default axes uses image pixels as coordinates.\n\n\
 3. Digitize:\n\
- • Auto trace lines (Ctrl+T): click a solid line; right click to choose the direction.\n\
+ • Auto trace lines (Ctrl+T): click a solid line; right click to choose the direction. \
+The trace stops at turns sharper than 65°. For step graphs turn on Settings => Options => Auto trace => \
+Follow right-angle turns: turns up to 100° are followed then, so at the end of a line the trace may turn \
+onto an axis or another line.\n\
  • Digitize area (Ctrl+D): set the grid, then drag over the area (Shift rotates the grid, Ctrl moves it). \
 Works for dashed lines too.\n\
  • Point capture mode (Ctrl+P): left click sets points, right click selects a point to move; \
 Ctrl: sub-pixel position; Shift: middle of the line. Double click in the magnifier sets a precise point.\n\
  • Eraser (Ctrl+E) removes points; Shift+drag changes its size.\n\
  • Reorder tool (Ctrl+R): drag over the points in the right order; Ctrl continues from the middle of the line.\n\n\
-Line and background colours are acquired automatically; set them with Operations => Set line/background colour \
-or by clicking the colour boxes in the Information pane. The identification method is in Settings => Options => Digitize.\n\n\
+Line and background colours are acquired automatically when an image is opened (Operations => Automatically \
+acquire colors repeats it). The background is the most frequent colour of the image. The line is the most frequent \
+colour clearly different from the background, but a coloured one (not black, gray or white) is preferred if it has \
+at least a quarter as many pixels: axes, labels and grid are usually black or gray, so a coloured curve is chosen \
+over them. On a chart with a black curve and a large coloured legend or fill the coloured part may be chosen \
+instead; set the colour by hand then. \
+Set the colours with Operations => Set line/background colour or by clicking the colour boxes in the Information pane. \
+For thin anti-aliased lines a colour a quarter of the way from the line towards the background works best \
+(e.g. 64,64,255 for a blue line on white). When the line is hard to tell from the rest of the image, it is often \
+simpler to recolour or erase the rest in a graphics editor (Paint.NET, Photoshop, ...). \
+The identification method is in Settings => Options => Digitize.\n\n\
 4. Copy the data (Ctrl+Alt+C) or export it (Ctrl+Alt+E) to TXT, XLSX, XLS, XML, EPS or DXF.\n\n\
 Mouse wheel zooms, the middle button (or the left one in normal mode) pans the image.";
 
@@ -495,15 +507,26 @@ const HELP_RU: &str = "Быстрый старт\n\n\
 и введите их значения. Оси могут быть неортогональными. Логарифмический масштаб задаётся в Команды => Параметры системы координат. \
 Команды => Установить оси по умолчанию – координатами будут пиксели изображения.\n\n\
 3. Оцифровка:\n\
- • Авто трассировка линий (Ctrl+T): щёлкните по сплошной линии; правая кнопка – выбор направления.\n\
+ • Авто трассировка линий (Ctrl+T): щёлкните по сплошной линии; правая кнопка – выбор направления. \
+Трассировка останавливается на поворотах круче 65°. Для ступенчатых графиков включите Установки => Параметры => \
+Авто трассировка => Проходить прямые углы: тогда проходятся повороты до 100°, поэтому в конце линии трассировка \
+может свернуть на ось или другую линию.\n\
  • Оцифровка области (Ctrl+D): задайте сетку и выделите область мышью (Shift – поворот сетки, Ctrl – сдвиг). \
 Подходит и для пунктирных линий.\n\
  • Режим установки точек (Ctrl+P): левая кнопка ставит точку, правая выделяет точку для перемещения; \
 Ctrl – субпиксельная точность; Shift – центр линии. Двойной щелчок в лупе ставит точную точку.\n\
  • Ластик (Ctrl+E) удаляет точки; Shift+перетаскивание меняет размер.\n\
  • Упорядочить точки (Ctrl+R): проведите по точкам в нужном порядке; Ctrl – продолжить с середины линии.\n\n\
-Цвета линии и фона определяются автоматически; их можно задать через Команды => Выбрать цвет линии/фона \
-или щелчком по образцам цвета в окне информации. Метод идентификации – Установки => Параметры => Оцифровка.\n\n\
+Цвета линии и фона определяются автоматически при открытии изображения (повторно – Команды => Автоматически \
+извлечь цвета). Фон – самый частый цвет изображения. Линия – самый частый цвет, заметно отличающийся от фона, \
+но предпочтение отдаётся цветному (не чёрному, серому или белому), если его пикселей не меньше четверти от самого \
+частого: оси, подписи и сетка обычно чёрные или серые, поэтому цветная кривая выбирается вместо них. На графике \
+с чёрной кривой и крупной цветной легендой или заливкой может быть выбрана цветная часть – тогда задайте цвет вручную. \
+Цвета задаются через Команды => Выбрать цвет линии/фона или щелчком по образцам цвета в окне информации. \
+Для тонких сглаженных линий лучше всего подходит цвет, на четверть сдвинутый от цвета линии к фону \
+(например, 64,64,255 для синей линии на белом). Если линию трудно отделить от остального изображения, часто проще \
+перекрасить или стереть лишнее в графическом редакторе (Paint.NET, Photoshop и т. п.). \
+Метод идентификации – Установки => Параметры => Оцифровка.\n\n\
 4. Скопируйте данные (Ctrl+Alt+C) или экспортируйте их (Ctrl+Alt+E) в TXT, XLSX, XLS, XML, EPS или DXF.\n\n\
 Колесо мыши – масштаб, средняя кнопка (или левая в обычном режиме) – перемещение изображения.";
 

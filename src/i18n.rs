@@ -111,6 +111,7 @@ const RU: &[(&str, &str)] = &[
     ("Auto trace", "Авто трассировка"),
     ("Distance between data points:", "Расстояние между точками данных:"),
     ("Smooth lines", "Сглаживать линии"),
+    ("Follow right-angle turns (step graphs)", "Проходить прямые углы (ступенчатые графики)"),
     ("Lines", "Линии"),
     ("Current line only", "Текущая линия"),
     ("All lines", "Все линии"),

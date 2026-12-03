@@ -170,11 +170,13 @@ pub struct AutoTraceSettings {
     /// Distance between data points, in screen pixels (3..=50).
     pub trace_distance: i32,
     pub smooth_lines: bool,
+    /// Follow right-angle turns (step graphs).
+    pub right_angles: bool,
 }
 
 impl Default for AutoTraceSettings {
     fn default() -> Self {
-        Self { trace_distance: 15, smooth_lines: true }
+        Self { trace_distance: 15, smooth_lines: true, right_angles: false }
     }
 }
 

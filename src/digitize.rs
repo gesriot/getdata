@@ -13,8 +13,14 @@ const MAX_TRACE_POINTS: usize = 2000;
 const MAX_AREA_POINTS: usize = 5000;
 /// Maximum number of line crossings considered on one grid line.
 const MAX_CROSSINGS: usize = 200;
+/// Colour acquisition: a colour is "coloured" (not black, gray or white) when its
+/// largest and smallest channels differ by this many bins of 16 levels (64 levels).
+const MIN_CHROMA_BINS: i32 = 4;
 /// cos(65°): continuation directions deviating more than this are rejected.
 const MAX_TURN_COS: f64 = 0.422618;
+/// cos(100°): the limit when right-angle turns are allowed (a right angle plus the
+/// part of the corner the previous step may have cut).
+const RIGHT_ANGLE_TURN_COS: f64 = -0.173648;
 
 fn round(v: f64) -> f64 {
     (v + 0.5).floor()
@@ -281,9 +287,11 @@ fn circle_arcs(s: &Scorer, c: Pt, r: i32) -> Option<Vec<Arc>> {
     let n = circ.len();
     let raw: Vec<i32> = circ.iter().map(|&(dx, dy)| s.at(c.x + dx, c.y + dy)).collect();
     let t = s.t();
-    // Start the scan at a background pixel so every arc is complete.
+    // Start the scan at a background pixel so every arc is complete, and end it at the
+    // same pixel so the last arc is closed by its background step like the others
+    // (otherwise a thin line straight below `c` looks one step too short and is dropped).
     let k0 = raw.iter().position(|&v| v < -t)?;
-    let rot: Vec<i32> = (0..n).map(|k| raw[(k0 + k) % n]).collect();
+    let rot: Vec<i32> = (0..=n).map(|k| raw[(k0 + k) % n]).collect();
     let (rs, _, _) = runs(&rot, t);
     let mut arcs = Vec::new();
     for run in rs {
@@ -411,6 +419,8 @@ pub struct TraceParams {
     /// Distance between data points in sub-pixel units.
     pub radius: i32,
     pub smooth: bool,
+    /// Follow turns up to 100° instead of 65° (step graphs).
+    pub right_angles: bool,
 }
 
 /// Directions (angles) available from `p`, used by the "choose direction" dialog.
@@ -449,7 +459,7 @@ pub fn auto_trace(s: &Scorer, start: LineCenter, dirs: TraceDirections, prm: &Tr
         }
         let mut known: Vec<Pt> = existing.to_vec();
         known.extend_from_slice(&result);
-        let branch = follow(s, start.pos, a, r, &known, &mut budget);
+        let branch = follow(s, start.pos, a, r, &known, prm.right_angles, &mut budget);
         let branch = if prm.smooth { smooth(s, &branch) } else { branch };
         result.extend_from_slice(&branch[1..]);
         branches.push(branch[1..].to_vec());
@@ -469,23 +479,28 @@ pub fn auto_trace(s: &Scorer, start: LineCenter, dirs: TraceDirections, prm: &Tr
 }
 
 /// Follow one direction.  The returned vector starts with `prev` (the start point).
-fn follow(s: &Scorer, prev: Pt, first: Arc, r: i32, known: &[Pt], budget: &mut usize) -> Vec<Pt> {
+fn follow(s: &Scorer, prev: Pt, first: Arc, r: i32, known: &[Pt], right_angles: bool, budget: &mut usize) -> Vec<Pt> {
     let mut pts = vec![prev];
     let mut prev = prev;
     let mut cur = Pt::new(prev.x + first.dx, prev.y + first.dy);
     let mut weight = first.weight;
     let near = ((r / 2) as f64).powi(2);
     let (w, h) = (s.width_units(), s.height_units());
+    let min_cos = if right_angles { RIGHT_ANGLE_TURN_COS } else { MAX_TURN_COS };
     while cur.x >= 0 && cur.x < w && cur.y >= 0 && cur.y < h && *budget > 0 {
         // Reached existing data of the line (or came back to the start point).
         if known.iter().any(|&k| k != cur && cur.dist2(k) <= near) {
+            break;
+        }
+        // Sharp turns can lead the trace back onto its own path and round it again and again.
+        if right_angles && pts.iter().any(|&k| cur.dist2(k) <= near) {
             break;
         }
         pts.push(cur);
         *budget -= 1;
         let Some(mut arcs) = circle_arcs(s, cur, r) else { break };
         let (vx, vy) = ((cur.x - prev.x) as f64, (cur.y - prev.y) as f64);
-        arcs.retain(|a| a.cos_to(vx, vy) >= MAX_TURN_COS);
+        arcs.retain(|a| a.cos_to(vx, vy) >= min_cos);
         if arcs.is_empty() {
             break;
         }
@@ -602,7 +617,9 @@ pub fn digitize_segment(s: &Scorer, a: (i32, i32), b: (i32, i32), at_boundary: b
 
 /// Automatically acquire line and background colours from the image:
 /// the background is the most frequent colour, the line the most frequent
-/// colour clearly different from it.
+/// colour clearly different from it.  Coloured lines are preferred to black and
+/// gray ones (axes, labels and grid usually are): the most frequent coloured
+/// colour wins if it is at least a quarter as frequent as that one.
 pub fn acquire_colors(img: &RgbImage) -> (Rgb, Rgb) {
     let (w, h) = img.dimensions();
     let total = (w as u64 * h as u64).min(62500);
@@ -627,13 +644,18 @@ pub fn acquire_colors(img: &RgbImage) -> (Rgb, Rgb) {
     };
     let bk_idx = (0..4096).max_by_key(|&i| (bins[i][0], std::cmp::Reverse(i))).unwrap_or(0);
     let (br, bg, bb) = coords(bk_idx);
-    let line_idx = (0..4096)
-        .filter(|&i| {
-            let (r, g, b) = coords(i);
-            (r - br).pow(2) + (g - bg).pow(2) + (b - bb).pow(2) > 35
-        })
-        .max_by_key(|&i| (bins[i][0], std::cmp::Reverse(i)));
-    let line = line_idx.map(|i| mean(&bins[i])).unwrap_or(Rgb::BLACK);
+    let most_frequent = |colored_only: bool| {
+        (0..4096)
+            .filter(|&i| {
+                let (r, g, b) = coords(i);
+                (r - br).pow(2) + (g - bg).pow(2) + (b - bb).pow(2) > 35
+                    && (!colored_only || r.max(g).max(b) - r.min(g).min(b) >= MIN_CHROMA_BINS)
+            })
+            .max_by_key(|&i| (bins[i][0], std::cmp::Reverse(i)))
+    };
+    let any = most_frequent(false);
+    let colored = most_frequent(true).filter(|&c| any.is_some_and(|a| bins[c][0] * 4 >= bins[a][0]));
+    let line = colored.or(any).map(|i| mean(&bins[i])).unwrap_or(Rgb::BLACK);
     (line, mean(&bins[bk_idx]))
 }
 
@@ -683,13 +705,66 @@ mod tests {
         let c = line_center(&s, Pt::from_pixel(100, 29), 10 * MF);
         assert!(c.weight > 0);
         assert_eq!(c.pos.y / MF, 31);
-        let pts = auto_trace(&s, c, TraceDirections::All, &TraceParams { radius: 10 * MF, smooth: true }, &[]);
+        let pts = auto_trace(&s, c, TraceDirections::All, &TraceParams { radius: 10 * MF, smooth: true, right_angles: false }, &[]);
         assert!(pts.len() > 15, "{}", pts.len());
         for p in &pts {
             assert_eq!(p.y / MF, 31, "{p:?}");
         }
         let xs: Vec<i32> = pts.iter().map(|p| p.x / MF).collect();
         assert!(*xs.iter().min().unwrap() < 15 && *xs.iter().max().unwrap() > 185, "{xs:?}");
+    }
+
+    #[test]
+    fn trace_thin_vertical_line_downwards() {
+        // A 1-pixel line leaving the circle straight down crosses it at the circle's first step.
+        let img = RgbImage::from_fn(60, 200, |x, _| if x == 30 { image::Rgb([0, 0, 0]) } else { image::Rgb([255, 255, 255]) });
+        let s = Scorer::new(&img, Classifier::new(Rgb::BLACK, Rgb::WHITE, LineIdMethod::Combined), true);
+        let c = line_center(&s, Pt::from_pixel(30, 100), 10 * MF);
+        assert!(c.weight > 0);
+        let pts = auto_trace(&s, c, TraceDirections::All, &TraceParams { radius: 10 * MF, smooth: false, right_angles: false }, &[]);
+        let ys: Vec<i32> = pts.iter().map(|p| p.y / MF).collect();
+        assert!(*ys.iter().min().unwrap() < 15 && *ys.iter().max().unwrap() > 185, "{ys:?}");
+    }
+
+    /// Black axis-parallel segments `[x0, y0, x1, y1]`, 2 pixels thick, on white.
+    fn img_with_segments(w: u32, h: u32, segs: &[[u32; 4]]) -> RgbImage {
+        RgbImage::from_fn(w, h, |x, y| {
+            let on = segs.iter().any(|&[x0, y0, x1, y1]| {
+                (x0.min(x1)..=x0.max(x1) + 1).contains(&x) && (y0.min(y1)..=y0.max(y1) + 1).contains(&y)
+            });
+            if on { image::Rgb([0, 0, 0]) } else { image::Rgb([255, 255, 255]) }
+        })
+    }
+
+    fn trace_from(img: &RgbImage, px: i32, py: i32, right_angles: bool) -> Vec<Pt> {
+        let s = Scorer::new(img, Classifier::new(Rgb::BLACK, Rgb::WHITE, LineIdMethod::Combined), true);
+        let c = line_center(&s, Pt::from_pixel(px, py), 5 * MF);
+        assert!(c.weight > 0);
+        auto_trace(&s, c, TraceDirections::All, &TraceParams { radius: 5 * MF, smooth: false, right_angles }, &[])
+    }
+
+    #[test]
+    fn trace_step_graph_needs_right_angles() {
+        let steps = [[10, 100, 50, 100], [50, 100, 50, 60], [50, 60, 90, 60], [90, 60, 90, 140], [90, 140, 130, 140], [130, 140, 130, 100], [130, 100, 170, 100]];
+        let img = img_with_segments(180, 160, &steps);
+        let max_x = |pts: &[Pt]| pts.iter().map(|p| p.x / MF).max().unwrap();
+        let min_x = |pts: &[Pt]| pts.iter().map(|p| p.x / MF).min().unwrap();
+        let pts = trace_from(&img, 30, 100, false);
+        assert!(max_x(&pts) < 60, "stops at the first corner: {pts:?}");
+        let pts = trace_from(&img, 30, 100, true);
+        assert!(min_x(&pts) < 15 && max_x(&pts) > 165, "{pts:?}");
+    }
+
+    #[test]
+    fn trace_with_right_angles_does_not_loop() {
+        // A tail leading into a square: after one round the trace meets its own path.
+        let square = [[40, 40, 120, 40], [120, 40, 120, 120], [40, 120, 120, 120], [40, 40, 40, 120], [80, 120, 80, 190]];
+        let img = img_with_segments(160, 200, &square);
+        let pts = trace_from(&img, 80, 170, true);
+        // One round of the square (320 px) and the tail (70 px) at 5 px per point.
+        assert!(pts.len() < 100, "{}", pts.len());
+        let (min_y, min_x) = (pts.iter().map(|p| p.y / MF).min().unwrap(), pts.iter().map(|p| p.x / MF).min().unwrap());
+        assert!(min_y < 45 && min_x < 45, "goes round the square: {pts:?}");
     }
 
     #[test]
@@ -708,5 +783,35 @@ mod tests {
         let (l, b) = acquire_colors(&img);
         assert_eq!(b, Rgb::WHITE);
         assert_eq!(l, Rgb::BLACK);
+    }
+
+    /// White image with a black block of `black` pixels (rows from the top) and a
+    /// coloured block of `colored` pixels (rows from the bottom), 400 pixels wide.
+    fn img_black_and_colored(black: u32, colored: u32, c: [u8; 3]) -> RgbImage {
+        RgbImage::from_fn(400, 300, |x, y| {
+            let k = y * 400 + x;
+            if k < black {
+                image::Rgb([0, 0, 0])
+            } else if (299 - y) * 400 + x < colored {
+                image::Rgb(c)
+            } else {
+                image::Rgb([255, 255, 255])
+            }
+        })
+    }
+
+    #[test]
+    fn acquire_prefers_colored_line_to_black_labels() {
+        // Black axes and labels outnumber the blue curve, which still has over a quarter of their pixels.
+        let img = img_black_and_colored(2400, 800, [0, 0, 255]);
+        let (l, b) = acquire_colors(&img);
+        assert_eq!(b, Rgb::WHITE);
+        assert_eq!(l, Rgb(0, 0, 255));
+    }
+
+    #[test]
+    fn acquire_keeps_black_line_over_small_colored_legend() {
+        let img = img_black_and_colored(2400, 200, [255, 0, 0]);
+        assert_eq!(acquire_colors(&img).0, Rgb::BLACK);
     }
 }

@@ -596,7 +596,11 @@ impl App {
             return;
         }
         let start = digitize::line_center(&s, click, self.trace_radius());
-        let prm = TraceParams { radius: self.trace_radius(), smooth: self.ws.auto_trace.smooth_lines };
+        let prm = TraceParams {
+            radius: self.trace_radius(),
+            smooth: self.ws.auto_trace.smooth_lines,
+            right_angles: self.ws.auto_trace.right_angles,
+        };
         let dirs = match dirs {
             Some((from, to)) => TraceDirections::Sector { from, to },
             None => TraceDirections::All,
@@ -619,7 +623,11 @@ impl App {
 
     pub fn auto_trace_from(&mut self, start: LineCenter, from: f64, to: f64) {
         let Some(s) = self.scorer() else { return };
-        let prm = TraceParams { radius: self.trace_radius(), smooth: self.ws.auto_trace.smooth_lines };
+        let prm = TraceParams {
+            radius: self.trace_radius(),
+            smooth: self.ws.auto_trace.smooth_lines,
+            right_angles: self.ws.auto_trace.right_angles,
+        };
         let pts = digitize::auto_trace(&s, start, TraceDirections::Sector { from, to }, &prm, &self.ws.line().points);
         self.add_points(&pts);
     }
